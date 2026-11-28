@@ -6,6 +6,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 APP_DIR = BACKEND_DIR / "app"
 CORE_FILES = {"config.py", "database.py", "health.py", "schemas.py"}
 DOMAIN_FILES = {
+    "operations": {"__init__.py", "router.py", "schemas.py", "store.py"},
     "dashboard": {"__init__.py", "router.py"},
     "processes": {"__init__.py", "router.py", "schemas.py", "store.py"},
     "catalog": {"__init__.py", "router.py", "schemas.py", "store.py"},

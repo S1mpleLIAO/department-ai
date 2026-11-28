@@ -59,6 +59,7 @@ def api_routes(routes):
 
 def main() -> None:
     identity_expected=[
+        ("POST","/api/admin/companies",201),("PUT","/api/admin/companies/{company}",200),
         ("POST","/api/auth/login",200),("POST","/api/auth/logout",200),("POST","/api/assistant/entry",200),
         ("GET","/api/me",200),("PATCH","/api/me",200),("POST","/api/me/password",200),
         ("GET","/api/me/sessions",200),("DELETE","/api/me/sessions/{session_id}",200),
@@ -79,7 +80,13 @@ def main() -> None:
         ("GET","/api/reviews/{id}",200),("PUT","/api/reviews/{id}",200),
         ("GET","/api/reviews/{id}/source",200),("GET","/api/reviews/{id}/resources/{path:path}",200),
         *[("POST","/api/reviews/{id}/"+action,200) for action in ("submit","approve","reject","publish")]]
-    expected=set(EXPECTED+identity_expected+review_expected)
+    operations_expected=[
+        ("GET","/api/operations/"+suffix,200) for suffix in
+        ("nodes","materials","materials/{id}/units","movements","tickets","tickets/{id}","tickets/{id}/files/{file_id}")
+    ] + [("POST","/api/operations/"+suffix,201) for suffix in ("nodes","materials","movements","tickets")] + [
+        ("PUT","/api/operations/tickets/{id}",200),("PUT","/api/operations/nodes/{id}",200),("PUT","/api/operations/units/{id}",200),
+        ("POST","/api/operations/tickets/{id}/{action}",200)]
+    expected=set(EXPECTED+identity_expected+review_expected+operations_expected)
     assert set(actual) == expected, {
         "missing": expected - set(actual),
         "unexpected": set(actual) - expected,

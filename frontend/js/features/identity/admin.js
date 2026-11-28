@@ -78,12 +78,12 @@ function renderUsers() {
 function userEditor(user) {
   openDialog(user?'编辑用户':'新建用户',user?'修改状态、公司或管理员身份后，该用户需要重新登录。':'初始密码至少12个字符，首次登录必须修改。',`
     <div class="form-grid">${!user?field('user-name','用户名'):''}${field('user-display','姓名',user?.displayName)}${companySelect(user?.companyId)}
-    ${!user?passwordField('user-password','初始密码','new-password'):`<label class="checkbox"><input id="user-active" type="checkbox" ${user.active?'checked':''}>启用账号</label><label class="checkbox"><input id="user-superadmin" type="checkbox" ${user.superadmin?'checked':''}>超级管理员（拥有全部公司及系统权限）</label>`}</div>`,async()=>{
+    ${!user?passwordField('user-password','初始密码','new-password')+(identity.capabilities?.operations?'<label class="checkbox"><input type="checkbox" id="ops-only">仅授权所属公司的现场运维</label>':''):`<label class="checkbox"><input id="user-active" type="checkbox" ${user.active?'checked':''}>启用账号</label><label class="checkbox"><input id="user-superadmin" type="checkbox" ${user.superadmin?'checked':''}>超级管理员（拥有全部公司及系统权限）</label>`}</div>`,async()=>{
       if(user) {
         if(!await confirmChange('确认修改用户「'+user.displayName+'」？','公司变更会移除原公司授权；状态或管理员身份变更立即生效。'))return false
         await request('/api/admin/users/'+user.id,{method:'PUT',body:{displayName:$('#user-display').value,companyId:$('#user-company').value,active:$('#user-active').checked,superadmin:$('#user-superadmin').checked,revision:user.revision}})
       } else {
-        await request('/api/admin/users',{method:'POST',body:{username:$('#user-name').value,displayName:$('#user-display').value,companyId:$('#user-company').value,password:$('#user-password').value}})
+        await request('/api/admin/users',{method:'POST',body:{username:$('#user-name').value,displayName:$('#user-display').value,companyId:$('#user-company').value,password:$('#user-password').value,...($('#ops-only')?.checked?{operationsOnly:true}:{})}})
         userPage=0
       }
     },{afterSave})

@@ -6,11 +6,12 @@ from fastapi import HTTPException
 
 # Every exposed action has a server-side capability; deferred workflow actions are
 # described separately so create never silently implies publishing.
-MODULES = {"processes":"业务流程", "knowledge":"知识库", "skills":"技能", "catalog":"目录与用途", "assistant":"AI 助手"}
-ACTION_LABELS = {"read":"查看已发布内容", "source_download":"下载文档原文", "source_read":"查看／下载技能源码",
+MODULES = {"operations":"机房运维", "processes":"业务流程", "knowledge":"知识库", "skills":"技能", "catalog":"目录与用途", "assistant":"AI 助手"}
+ACTION_LABELS = {"report_update":"录入、追加并提交报修归档", "inventory_manage":"管理库存及节点配置", "close_ticket":"复核与归档工单", "read":"查看已发布内容", "source_download":"下载文档原文", "source_read":"查看／下载技能源码",
  "create":"新增、维护本人草稿并提交审核", "edit_any":"修改已有资料并提交审核", "archive":"下架／归档", "publish_direct":"免审核直接发布",
  "reindex":"重建索引", "manage":"新增／修改／删除目录", "review":"审核提交内容", "publish":"发布已审核内容", "use":"使用"}
 ACTIONS = {
+ "operations":["read","report_update","inventory_manage","close_ticket"],
  "processes": ["read","create","edit_any","archive","publish_direct","review","publish"],
  "knowledge": ["read","source_download","create","edit_any","archive","publish_direct","reindex","review","publish"],
  "skills": ["source_read","use","create","edit_any","archive","publish_direct","review","publish"],

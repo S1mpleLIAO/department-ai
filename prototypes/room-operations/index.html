@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>机房运维 · 济南算力中心</title>
+<link rel="stylesheet" href="../../frontend/css/tokens.css">
+<link rel="stylesheet" href="prototype.css">
+</head><body>
+<header><div class="header-inner"><div class="identity"><span class="rack" aria-hidden="true"><i></i><i></i></span><strong>机房运维</strong></div><span class="environment">演示空间</span>
+<div class="role-switch"><label for="role">切换身份</label><select id="role"><option value="tech">魏工 · 运维人员</option><option value="manager">吴洋 · 运维管理</option></select></div></div></header>
+<main><div class="site">中科信控 <span>/</span> 济南算力中心</div>
+<nav aria-label="主页面"><button data-view="reports">报修记录</button><button data-view="stock">库存与维保</button></nav>
+<div id="workspace"></div></main>
+<dialog id="dialog"><form id="form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close" aria-label="关闭">×</button></div><div id="fields"></div><p class="error" id="error" role="alert"></p><div class="footer"><button type="button" id="cancel">取消</button><button class="primary" id="submit">保存</button></div></form></dialog>
+<dialog id="inspect" aria-labelledby="inspect-title"><div class="dialog-head"><h2 id="inspect-title"></h2><button type="button" id="inspect-close" aria-label="关闭查看窗口">×</button></div><div id="inspect-body"></div><div class="footer"><button type="button" id="inspect-back">返回流转记录</button><button type="button" id="inspect-done">关闭</button></div></dialog>
+<div role="status" id="notice"></div><script src="warehouse.js"></script><script src="repair-pdf.js"></script><script src="equipment.js"></script><script src="prototype.js"></script></body></html>

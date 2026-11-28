@@ -11,6 +11,12 @@ from .service import authenticate, COOKIE
 # Existing publication endpoints write live content. Until revision/review is
 # implemented they require explicit direct-publication authority as well.
 ROUTES = [
+ ("GET",r"/api/operations/(?:nodes|materials|materials/[^/]+/units|movements|tickets(?:/[^/]+(?:/files/[^/]+)?)?)",("operations.read",)),
+ ("POST",r"/api/operations/(?:nodes|materials|movements)",("operations.inventory_manage",)),
+ ("PUT",r"/api/operations/(?:nodes|units)/[^/]+",("operations.inventory_manage",)),
+ ("PUT",r"/api/operations/tickets/[^/]+",("operations.read",)),
+ ("POST",r"/api/operations/tickets(?:/[^/]+/(?:append|submit))?",("operations.report_update",)),
+ ("POST",r"/api/operations/tickets/[^/]+/(?:archive|reopen)",("operations.close_ticket",)),
  ("POST",r"/api/assistant/entry",("assistant.use",)),
  ("GET",r"/api/reviews(?:/[^/]+(?:/source|/resources/.+)?)?",()),
  ("POST",r"/api/reviews(?:/edits|/[^/]+/(?:submit|approve|reject|publish))?",()),
@@ -77,9 +83,11 @@ def authorize(request):
         raise HTTPException(400,"空间上下文不一致")
     space = selected or query_space or p.company_id
     with app.state.pool.connection() as conn:
-        exists = conn.execute("SELECT 1 FROM spaces WHERE id=%s",(space,)).fetchone()
+        exists = conn.execute("SELECT kind FROM spaces WHERE id=%s",(space,)).fetchone()
     if not exists or (not p.superadmin and space not in p.grants):
         raise HTTPException(403,"没有访问此空间的权限")
+    if path.startswith("/api/operations/") and exists["kind"]!="company":
+        raise HTTPException(403,"机房运维仅在公司空间使用")
     if space == "legacy" and method not in ("GET","HEAD"):
         raise HTTPException(403,"历史资料尚未确认归属，只能查看")
     p.require(space,*match)

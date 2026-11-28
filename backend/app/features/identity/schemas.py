@@ -16,6 +16,7 @@ class Login(Strict):
 
 
 class UserCreate(Strict):
+    operationsOnly: bool = False
     username: Username
     displayName: Name
     companyId: str

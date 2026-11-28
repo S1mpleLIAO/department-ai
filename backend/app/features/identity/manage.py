@@ -32,14 +32,17 @@ def migrate(conn):
                 conn.execute("RESET ALL")
                 conn.execute("SET search_path=public")
             conn.execute("INSERT INTO schema_migrations(version,checksum) VALUES(%s,%s)",(version,checksum))
-        readers=sorted(a for a in ALL_ACTIONS if a.endswith((".read",".source_download",".use")))
+        general_actions={a for a in ALL_ACTIONS if not a.startswith("operations.")}
+        readers=sorted(a for a in general_actions if a.endswith((".read",".source_download",".use")))
         members=sorted(set(readers)|{"skills.source_read"}|{m+".create" for m in ("processes","knowledge","skills")})
         templates=[("readers","只读人员","查看已发布资料并使用技能，不包含技能源码访问。",readers),
                    ("members","内容提交人员","新增、维护本人草稿并提交审核，不直接发布。",members),
                    ("knowledge-reviewers","知识库审核人员","审核并发布本空间知识，不能审核自己的提交。",
                     ["catalog.read","knowledge.read","knowledge.review","knowledge.publish"]),
                    ("business-managers","业务管理人员","管理本空间业务资料、审核与发布；免审核发布默认关闭。",
-                    sorted(a for a in ALL_ACTIONS if not a.endswith(".publish_direct")))]
+                    sorted(a for a in general_actions if not a.endswith(".publish_direct"))),
+                   ("ops-tech","现场运维","查看库存、追加报修记录。",["operations.read","operations.report_update"]),
+                   ("ops-manager","机房运维管理","管理库存并复核运维工单。",sorted(a for a in ALL_ACTIONS if a.startswith("operations.")))]
         # Templates are initial data only; never overwrite an administrator's edits.
         for id,name,description,actions in templates:
             conn.execute("INSERT INTO permission_groups(id,name,description,actions) VALUES(%s,%s,%s,%s) ON CONFLICT DO NOTHING",

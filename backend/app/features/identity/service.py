@@ -95,7 +95,7 @@ def identity_view(pool, principal, row):
     return {"user":user_view(row), "companyName":company["name"], "csrfToken":row["csrf"],
             "spaces":[s for s in spaces if principal.superadmin or s["id"] in principal.grants],
             "permissions":{s:sorted(actions) for s,actions in principal.grants.items()},
-            "capabilities":{"review":True,"assistant":bool(origins())}}
+            "capabilities":{"operations":True,"review":True,"assistant":bool(origins())}}
 
 
 def locked_user(conn, user_id, revision=None):

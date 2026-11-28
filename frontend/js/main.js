@@ -19,6 +19,7 @@ const pageSubtitle = $('#page-subtitle')
 const assistantHost = $('#assistant-host')
 
 const pageInfo = {
+  operations: ['机房运维', '设备报修、备件库存与维保'],
   reviews: ['提交与审核', '保存草稿、提交审核，通过后发布到当前空间'],
   admin: ['系统管理', '管理部门账号、公司授权、权限组和系统设置'],
   profile: ['个人中心', '管理个人信息、密码和登录设备'],
@@ -33,6 +34,14 @@ const pageInfo = {
 async function refresh() { replaceState(await request('/api/state')) }
 
 const renderers = {
+  operations: async () => {
+    try {
+      const { renderOperations } = await import('./features/operations/index.js')
+      if (location.hash === '#operations' && pageAllowed('operations')) renderOperations()
+    } catch (error) {
+      if (location.hash === '#operations') content.textContent = '机房运维加载失败，请刷新重试。'
+    }
+  },
   reviews: renderReviews,
   admin: renderAdmin,
   profile: renderProfile,

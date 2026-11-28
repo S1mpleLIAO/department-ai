@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.features.assistant.auth import origins
 from app.features.assistant.config import ROOT, runtime_config, gateway_bindings, pool_limits
 
-SCOPED_TABLES = ("business_processes", "process_steps", "knowledge_categories", "knowledge_purposes",
+SCOPED_TABLES = ("ops_nodes","ops_tickets","ops_steps","ops_materials","ops_units","ops_movements","business_processes", "process_steps", "knowledge_categories", "knowledge_purposes",
                  "knowledge_documents", "knowledge_chunks", "review_submissions", "review_versions",
                  "review_sources", "skill_publications")
 
@@ -61,6 +61,14 @@ def database_check(settings):
             if conn.execute("""SELECT has_table_privilege(current_user,'schema_migrations','INSERT,UPDATE,DELETE') OR
                     has_table_privilege(current_user,'audit_events','UPDATE,DELETE') AS allowed""").fetchone()["allowed"]:
                 raise RuntimeError("Application role can modify migration/audit history")
+            for name in ("ops_steps","ops_movements"):
+                grants=conn.execute("""SELECT has_table_privilege(current_user,%s,'SELECT')
+                    AND has_table_privilege(current_user,%s,'INSERT') AS can_append,
+                    has_any_column_privilege(current_user,%s,'UPDATE')
+                    OR has_table_privilege(current_user,%s,'DELETE,TRUNCATE') AS can_rewrite""",
+                    (name,name,name,name)).fetchone()
+                if not grants["can_append"] or grants["can_rewrite"]:
+                    raise RuntimeError("Operations history must be readable and append-only: "+name)
             if not conn.execute("SELECT 1 FROM users WHERE superadmin AND active LIMIT 1").fetchone():
                 raise RuntimeError("Bootstrap an active superadmin before starting")
             conn.execute("SELECT set_config('department.space','legacy',true)")

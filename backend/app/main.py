@@ -15,6 +15,7 @@ from app.core.database import StoreError, create_pool
 from app.features.catalog.router import router as catalog_router
 from app.features.dashboard.router import router as dashboard_router
 from app.features.documents.router import router as documents_router
+from app.features.operations.router import router as operations_router
 from app.features.processes.router import router as processes_router
 from app.features.search.router import router as search_router
 from app.features.settings.router import router as settings_router
@@ -43,6 +44,8 @@ async def lifespan(app: FastAPI):
                 raise RuntimeError("请先显式执行审核发布迁移")
             if not conn.execute("SELECT 1 FROM schema_migrations WHERE version='004_assistant'").fetchone():
                 raise RuntimeError("请先显式执行个人 AI 入口迁移")
+            if not conn.execute("SELECT 1 FROM schema_migrations WHERE version='005_operations'").fetchone():
+                raise RuntimeError("请先执行机房运维迁移")
         app.state.settings = settings
         app.state.pool = pool
         yield
@@ -91,6 +94,7 @@ def portal() -> FileResponse:
     return FileResponse(web_dir / "index.html")
 
 
+app.include_router(operations_router)
 app.include_router(processes_router)
 app.include_router(identity_router)
 app.include_router(reviews_router)

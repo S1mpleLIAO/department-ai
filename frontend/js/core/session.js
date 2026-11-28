@@ -15,6 +15,7 @@ export function requiresReview(module) { return Boolean(identity) && !can(module
 export function pageAllowed(page) {
   if (!identity || identity.user.mustChangePassword) return false
   const permissions = { processes:'processes.read', knowledge:'knowledge.read', skills:'skills.source_read' }
+  if (page === 'operations') return Boolean(identity.capabilities?.operations && identity.spaces.find(s=>s.id===spaceId)?.kind==='company' && can('operations.read'))
   if (page === 'assistant') return Boolean(identity.capabilities?.assistant) && can('assistant.use')
   if (page === 'admin' || page === 'settings') return identity.user.superadmin
   return !permissions[page] || can(permissions[page])

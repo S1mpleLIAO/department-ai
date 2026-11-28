@@ -92,7 +92,7 @@ def overview(request:Request,page:int=Query(0,ge=0)):
                 "spaces":conn.execute("SELECT * FROM spaces WHERE kind<>'legacy' ORDER BY id").fetchall(),
                 "grants":conn.execute("SELECT * FROM user_space_grants").fetchall(),
                 "actions":[{"module":m,"name":MODULES[m],"items":[{"id":f"{m}.{a}","name":
-                    ("使用已发布技能" if m=="skills" and a=="use" else "查看目录" if m=="catalog" and a=="read" else ACTION_LABELS[a])} for a in actions]}
+                    ("查看本空间工单和库存" if m=="operations" and a=="read" else "使用已发布技能" if m=="skills" and a=="use" else "查看目录" if m=="catalog" and a=="read" else ACTION_LABELS[a])} for a in actions]}
                            for m,actions in ACTIONS.items()]}
 
 
@@ -117,7 +117,8 @@ def create_user(data:s.UserCreate,request:Request):
                                VALUES(%s,%s,%s,%s,%s) RETURNING *""",
                              (uid,data.username.lower(),data.displayName,HASHER.hash(data.password),data.companyId)).fetchone()
             # Default groups are editable policies, not hard-coded member roles.
-            for space,group in [(data.companyId,"members"),("shared","readers")]:
+            defaults = [(data.companyId,"ops-tech")] if data.operationsOnly else [(data.companyId,"members"),("shared","readers")]
+            for space,group in defaults:
                 conn.execute("INSERT INTO user_space_grants VALUES(%s,%s,%s)",(uid,group,space))
             audit(conn,request.state.principal.user_id,"user.create",uid)
             return user_view(row)
@@ -138,8 +139,12 @@ def update_user(user_id:str,data:s.UserUpdate,request:Request):
                     raise HTTPException(409,"不能停用或降级最后一个超级管理员")
             if data.companyId != old["company_id"]:
                 # Changing company must never retain the previous company's grants.
+                groups=conn.execute("SELECT group_id FROM user_space_grants WHERE user_id=%s AND space_id=%s",
+                                    (user_id,old["company_id"])).fetchall()
+                ops_only=groups and all(g["group_id"] in ("ops-tech","ops-manager") for g in groups)
                 conn.execute("DELETE FROM user_space_grants WHERE user_id=%s AND space_id<>'shared'",(user_id,))
-                conn.execute("INSERT INTO user_space_grants VALUES(%s,'members',%s)",(user_id,data.companyId))
+                conn.execute("INSERT INTO user_space_grants VALUES(%s,%s,%s)",
+                             (user_id,"ops-tech" if ops_only else "members",data.companyId))
             row=conn.execute("""UPDATE users SET display_name=%s,company_id=%s,active=%s,superadmin=%s,
                                 revision=revision+1,permission_version=permission_version+1 WHERE id=%s RETURNING *""",
                              (data.displayName,data.companyId,data.active,data.superadmin,user_id)).fetchone()
