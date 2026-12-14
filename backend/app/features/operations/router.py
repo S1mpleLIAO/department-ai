@@ -11,11 +11,11 @@ from PIL import Image, UnidentifiedImageError
 from psycopg.types.json import Jsonb
 
 from .schemas import Material, Movement, Node, StepUpdate, Ticket, TicketEdit, Unit
-from .store import LOG, check, materials, one, post
+from .store import LOG, VISIBLE, lock_ticket, check, materials, one, post
 
 router = APIRouter(prefix="/api/operations",tags=["operations"])
 TICKETS = """SELECT t.*,n.site,n.name AS node FROM ops_tickets t JOIN ops_nodes n
- ON n.space_id=t.space_id AND n.id=t.node_id"""
+ ON n.space_id=t.space_id AND n.id=t.node_id WHERE """ + VISIBLE
 
 
 def page(rows):
@@ -105,7 +105,7 @@ def tickets(request:Request,offset:int=Query(0,ge=0)):
 @router.get("/tickets/{id}")
 def ticket(id:UUID,request:Request):
     with request.state.pool.connection() as conn:
-        t=one(conn.execute(TICKETS+" WHERE t.id=%s",(id,)))
+        t=one(conn.execute(TICKETS+" AND t.id=%s",(id,)))
         t["steps"]=conn.execute("SELECT * FROM ops_steps WHERE ticket_id=%s ORDER BY created_at,id",(id,)).fetchall()
         return t
 
@@ -161,10 +161,22 @@ def create_ticket(d:Ticket,request:Request):
         return t
 
 
+@router.delete("/tickets/{id}")
+def delete_ticket(id:UUID,last_step:UUID,request:Request):
+    with request.state.pool.connection() as conn:
+        lock_ticket(conn,id)
+        latest=one(conn.execute("SELECT id FROM ops_steps WHERE ticket_id=%s ORDER BY created_at DESC,id DESC LIMIT 1",(id,)))
+        check(latest["id"]==last_step,"工单已有新记录，请刷新详情后再确认删除")
+        conn.execute("""INSERT INTO ops_steps(ticket_id,kind,operator,performed,body)
+            VALUES(%s,'删除报修',%s,clock_timestamp(),'删除报修记录，保留历史库存流水')""",
+            (id,request.state.identity_row["display_name"]))
+        return {"id":id,"deleted":True}
+
+
 @router.put("/tickets/{id}")
 def edit_ticket(id:UUID,d:TicketEdit,request:Request):
     with request.state.pool.connection() as conn:
-        t=one(conn.execute("SELECT * FROM ops_tickets WHERE id=%s FOR UPDATE",(id,)))
+        t=lock_ticket(conn,id)
         locked=t["status"]!="处理中"
         request.state.principal.require(request.state.space,
             "operations.close_ticket" if locked else "operations.report_update")
@@ -190,7 +202,7 @@ def append_step(id:UUID,action:str,d:StepUpdate,request:Request):
         raise HTTPException(404)
     required,status,kind=transitions[action]
     with evidence_transaction(request) as (conn,written):
-        t=one(conn.execute("SELECT * FROM ops_tickets WHERE id=%s FOR UPDATE",(id,)))
+        t=lock_ticket(conn,id)
         check(t["status"]==required,"工单状态已变更，请刷新后重试")
         parts=selected(conn,t["node_id"],d.parts,t["parts"]) if d.parts is not None else Jsonb(t["parts"])
         conn.execute("UPDATE ops_tickets SET status=%s,parts=%s,next_step=%s,owner_name=%s WHERE id=%s",
@@ -202,7 +214,7 @@ def append_step(id:UUID,action:str,d:StepUpdate,request:Request):
 @router.get("/tickets/{id}/files/{file_id}")
 def evidence(id:UUID,file_id:UUID,request:Request):
     with request.state.pool.connection() as conn:
-        one(conn.execute("SELECT 1 FROM ops_steps WHERE ticket_id=%s AND files @> %s LIMIT 1",(id,Jsonb([{"id":str(file_id)}]))))
+        one(conn.execute("SELECT 1 FROM ops_steps s JOIN ops_tickets t ON t.id=s.ticket_id AND t.space_id=s.space_id WHERE s.ticket_id=%s AND s.files @> %s AND "+VISIBLE+" LIMIT 1",(id,Jsonb([{"id":str(file_id)}]))))
     path=Path(request.state.settings.data_dir)/"operations"/str(id)/(str(file_id)+".jpg")
     if not path.is_file():
         raise HTTPException(404,"截图文件不存在")

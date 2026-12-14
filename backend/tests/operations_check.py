@@ -186,6 +186,23 @@ def verify(port,password,folder):
         call("PUT","units/"+missing["id"],{"serial":"SN-LATER","revision":missing["revision"]})
         assert call("GET","materials?q=SN-LATER")["items"][0]["good"]==4
         assert len(call("GET","movements?material="+batch_material)["items"])==4
+        path="tickets/"+t
+        target=path+"?last_step="+call("GET",path)["steps"][-1]["id"]
+        call("DELETE",target,user="worker",status=403)
+        call("DELETE",target,space="senyuan",status=404)
+        call("DELETE",path+"?last_step="+call("GET",path)["steps"][0]["id"],status=409)
+        log=call("GET","movements?ticket="+t)
+        assert log["items"]
+        assert call("DELETE",target)["deleted"]
+        assert call("GET","movements?ticket="+t)==log
+        assert all(item["id"]!=t for item in call("GET","tickets")["items"])
+        for url in (path,image):
+            call("GET",url,status=404)
+        call("DELETE",target,status=404)
+        call("PUT",path,change,status=404)
+        call("POST",path+"/append",step,status=404)
+        call("POST","movements",data(cable,"入库",ticket_id=t),404)
+        print("PASS: scoped soft deletion, stale writes, evidence, stock history")
         assert portal.get("/health").status_code==200
         if "--browser" in sys.argv:
             browser_check(password)

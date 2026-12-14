@@ -4,6 +4,18 @@ from uuid import uuid4
 from fastapi import HTTPException
 from .schemas import Movement
 
+# A deletion is a server-generated step. Preserve historical stock references.
+VISIBLE = """NOT EXISTS (SELECT 1 FROM ops_steps deleted
+    WHERE deleted.space_id=t.space_id AND deleted.ticket_id=t.id AND deleted.kind='删除报修')"""
+
+
+def lock_ticket(conn, ticket_id):
+    row=one(conn.execute("SELECT * FROM ops_tickets WHERE id=%s FOR UPDATE",(ticket_id,)))
+    # Recheck after obtaining the lock, including when another transaction just deleted it.
+    one(conn.execute("SELECT 1 FROM ops_tickets t WHERE t.id=%s AND "+VISIBLE,(ticket_id,)))
+    return row
+
+
 ON_HAND = ("可用","待核实","故障")
 BALANCES = """
  SELECT m.*, coalesce(b.good,0) AS good,coalesce(b.bad,0) AS bad,
@@ -98,8 +110,8 @@ def post_one(conn,d,material,counts,digest):
         check(d.ticket_id==prior["ticket_id"],"返还或撤销时应沿用原工单")
     if kind in ("领用","送修"):
         check(d.recipient,"请填写领用人或送修接收方")
-    if d.ticket_id:
-        one(conn.execute("SELECT id FROM ops_tickets WHERE id=%s",(d.ticket_id,)))
+    if d.ticket_id and not (prior and prior["ticket_id"]==d.ticket_id):
+        lock_ticket(conn,d.ticket_id)
     source,dest={
         "期初":("外部",d.condition),"入库":("外部",d.condition),"盘盈":("外部",d.condition),
         "领用":(d.condition,"已领用"),"故障交回":("已领用" if d.unit_id else "外部","故障"),

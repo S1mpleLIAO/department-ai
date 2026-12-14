@@ -1,6 +1,7 @@
 import { movementLabel } from './movement-label.js'
 import { can, identity, spaceId, fileUrl } from '../../core/session.js'
-import { dialogContent } from '../../ui/dialog.js'
+import { request } from '../../core/http.js'
+import { dialogContent, confirmAction } from '../../ui/dialog.js'
 import { toast } from '../../ui/feedback.js'
 import {
   listen,
@@ -314,6 +315,7 @@ export async function reports(root) {
         : '') +
       ((t.status === '处理中' ? write : archive) ? btn('edit-ticket', '修改基本信息') : '') +
       btn('pdf', '导出 PDF') +
+      (archive && manage ? '<button type="button" class="button small danger" data-action="delete-ticket">删除报修</button>' : '') +
       '</div>' +
       '<h3>操作记录</h3>' +
       t.steps
@@ -510,6 +512,23 @@ export async function reports(root) {
       return list()
     }
     if (action === 'detail') return detail(id)
+    if (action === 'delete-ticket' && archive && manage) {
+      const t = ticket
+      const space = spaceId
+      const confirmed = await confirmAction(
+        '确定删除「' + t.title + '」吗？',
+        [t.site, t.node, t.status].join(' · ') +
+          '。删除后将无法在页面查看这条报修、操作记录和截图，已有库存流水和数量不变。',
+        { title: '删除报修记录', confirmLabel: '确认删除' }
+      )
+      if (!confirmed || space !== spaceId || ticket !== t || !root.isConnected) return
+      await request('/api/operations/tickets/' + t.id + '?last_step=' + encodeURIComponent(t.steps.at(-1).id), { method: 'DELETE' })
+      if (space !== spaceId || ticket !== t || !root.isConnected) return
+      toast('报修记录已删除')
+      offset = 0
+      root.replaceChildren()
+      return list()
+    }
     if (action === 'edit-ticket') return editTicket()
     if (action === 'config') return configs()
     if (action === 'add-node') return config(null)
