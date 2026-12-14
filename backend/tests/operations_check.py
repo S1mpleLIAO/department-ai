@@ -98,6 +98,20 @@ def verify(port,password,folder):
         t=call("POST","tickets",{**step,"title":"光模块异常","node_id":node["id"],"owner_name":"吴洋","next_step":"核实故障"},201,user="worker")["id"]
         call("POST",f"tickets/{t}/append",{**step,"record_title":"换位及复测","parts":node["parts"][:2],"images":[{"name":"复测","data":base64.b64encode(out.getvalue()).decode()}]},user="worker")
         saved=call("GET","tickets/"+t)
+        photos=[{"name":f"图片{i}","data":base64.b64encode(out.getvalue()).decode()} for i in range(12)]
+        bulk=call("POST","tickets",{**step,"title":"批量截图","node_id":node["id"],"owner_name":"张工","next_step":"复测","images":photos},201,user="worker")["id"]
+        refs=call("POST","evidence/report",photos[:6],user="worker")+call("POST","evidence/report",photos[6:],user="worker")
+        call("POST","evidence/review",photos,user="worker",status=403)
+        call("POST",f"tickets/{bulk}/append",{**step,"images":refs},status=422)
+        call("POST",f"tickets/{bulk}/append",{**step,"images":refs},user="worker")
+        call("POST",f"tickets/{bulk}/append",{**step,"images":refs},user="worker",status=422)
+        steps=call("GET","tickets/"+bulk)["steps"]
+        assert len(steps)==2
+        for item in steps:
+            assert [f["name"] for f in item["files"]]==[p["name"] for p in photos]
+            for photo in item["files"]:
+                assert call("GET",f"tickets/{bulk}/files/{photo['id']}")[:2]==bytes.fromhex("ffd8")
+        print("PASS: 12 inline + 12 staged images, order, access and duplicate protection")
         assert saved["steps"][1]["record_title"]=="换位及复测" and not saved["steps"][0]["record_title"]
         assert len(saved["parts"])==2 and len(saved["steps"])==2
         image=f'tickets/{t}/files/{saved["steps"][1]["files"][0]["id"]}'

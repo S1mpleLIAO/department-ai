@@ -26,6 +26,11 @@ class Evidence(Input):
     data: str = Field(max_length=2_800_000)
 
 
+class StagedEvidence(Input):
+    name: Label
+    upload_id: UUID
+
+
 class Step(Input):
     operator: Label
     performed: AwareDatetime
@@ -33,7 +38,7 @@ class Step(Input):
     next_step: Short = ""
     owner_name: Short = ""
     parts: Parts | None = None
-    images: list[Evidence] = Field(default_factory=list,max_length=4)
+    images: list[Evidence | StagedEvidence] = Field(default_factory=list)
 
 
 class StepUpdate(Step):

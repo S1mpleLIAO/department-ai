@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 from psycopg.types.json import Jsonb
 
-from .schemas import Material, Movement, Node, StepUpdate, Ticket, TicketEdit, Unit
+from .schemas import Evidence, StagedEvidence, Material, Movement, Node, StepUpdate, Ticket, TicketEdit, Unit
 from .store import LOG, VISIBLE, lock_ticket, check, materials, one, post
 
 router = APIRouter(prefix="/api/operations",tags=["operations"])
@@ -122,24 +122,65 @@ def evidence_transaction(request):
         raise
 
 
+def save_picture(item,path):
+    try:
+        raw=b64decode(item.data,validate=True)
+        if len(raw)>2*1024*1024:raise HTTPException(422,"每张截图最多 2 MB")
+        with Image.open(BytesIO(raw)) as image:
+            if image.format not in ("PNG","JPEG","WEBP") or image.width*image.height>16_000_000:
+                raise ValueError()
+            image.load()
+            picture=image.convert("RGB")
+    except (Base64Error,ValueError,OSError,UnidentifiedImageError,Image.DecompressionBombError):
+        raise HTTPException(422,"截图格式或尺寸不支持")
+    picture.save(path,"JPEG",quality=90)
+
+
+def staging_dir(request):
+    return request.state.settings.data_dir/"operations"/".uploads"/str(request.state.principal.user_id)
+
+
+@router.post("/evidence/report")
+@router.post("/evidence/review")
+def stage_evidence(items:list[Evidence],request:Request):
+    # Scope temporary images to the authenticated company and user.
+    from time import time
+    folder=staging_dir(request)
+    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    cutoff=time()-86400
+    for path in folder.glob("*.jpg"):
+        try:
+            if path.stat().st_mtime<cutoff:path.unlink()
+        except FileNotFoundError:
+            pass
+    staged=[]
+    try:
+        for item in items:
+            token=uuid4()
+            staged.append({"name":item.name,"upload_id":token})
+            save_picture(item,folder/(str(token)+".jpg"))
+    except Exception:
+        for f in staged:
+            (folder/(str(f["upload_id"])+".jpg")).unlink(missing_ok=True)
+        raise
+    return staged
+
+
 def add_step(conn,request,written,ticket_id,kind,d,record_title=""):
     files=[]
     folder=request.state.settings.data_dir/"operations"/str(ticket_id)
     for item in d.images:
-        try:
-            raw=b64decode(item.data,validate=True)
-            with Image.open(BytesIO(raw)) as image:
-                if image.format not in ("PNG","JPEG","WEBP") or image.width*image.height>16_000_000:
-                    raise ValueError()
-                image.load()
-                picture=image.convert("RGB")
-        except (Base64Error,ValueError,OSError,UnidentifiedImageError,Image.DecompressionBombError):
-            raise HTTPException(422,"截图格式或尺寸不支持")
         folder.mkdir(mode=0o700,parents=True,exist_ok=True)
         file_id=str(uuid4())
         path=folder/(file_id+".jpg")
         written.append(path)
-        picture.save(path,"JPEG",quality=90)
+        if isinstance(item,StagedEvidence):
+            try:
+                (staging_dir(request)/(str(item.upload_id)+".jpg")).rename(path)
+            except FileNotFoundError:
+                raise HTTPException(422,"临时截图已失效，请重新保存")
+        else:
+            save_picture(item,path)
         files.append({"id":file_id,"name":item.name})
     conn.execute("""INSERT INTO ops_steps(ticket_id,kind,body,operator,performed,files,record_title)
       VALUES(%s,%s,%s,%s,%s,%s,%s)""",(ticket_id,kind,d.body,d.operator,d.performed,Jsonb(files),record_title))

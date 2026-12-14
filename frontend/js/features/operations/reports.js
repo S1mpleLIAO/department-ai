@@ -188,26 +188,29 @@ const localTime = () => {
 const fileLink = (t, f) => fileUrl('/api/operations/tickets/' + t.id + '/files/' + f.id)
 function imageInputs() {
   return field(
-    '现场截图（可粘贴，每步最多 4 张）',
+    '现场截图（可多选或粘贴，每张最多 2 MB）',
     '<input type="file" multiple accept="image/png,image/jpeg,image/webp" name="images"><div class="ops-images" data-images></div>'
   )
 }
-function evidencePicker() {
+function evidencePicker(action) {
   const files = []
   const fileInput = dialogContent.querySelector('[name="images"]'),
     preview = dialogContent.querySelector('[data-images]')
+  const status = document.createElement('small')
+  status.setAttribute('role', 'status')
+  fileInput.after(status)
   function add(items) {
     for (const file of items) {
       if (
-        files.length >= 4 ||
         file.size > 2 * 1024 * 1024 ||
         !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
       ) {
-        toast('每步最多 4 张 PNG、JPEG 或 WebP，每张最多 2 MB。', true)
+        toast('请选择 PNG、JPEG 或 WebP 图片，每张最多 2 MB。', true)
         continue
       }
       files.push(file)
     }
+    status.textContent = files.length ? "已选择 " + files.length + " 张" : ""
     preview.replaceChildren(
       ...files.map((f, i) => {
         const button = document.createElement('button')
@@ -240,18 +243,42 @@ function evidencePicker() {
   }
   dialog.addEventListener('paste', paste)
   dialog.addEventListener('close', () => dialog.removeEventListener('paste', paste), { once: true })
-  return () =>
-    Promise.all(
-      files.map(
-        (file) =>
-          new Promise((resolve, reject) => {
-            const reader = new FileReader()
-            reader.onerror = () => reject(Error('截图读取失败'))
-            reader.onload = () => resolve({ name: file.name, data: reader.result.split(',')[1] })
-            reader.readAsDataURL(file)
-          })
-      )
-    )
+  const read = file => new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(Error('截图读取失败'))
+    reader.onload = () => resolve({ name: file.name, data: reader.result.split(',')[1] })
+    reader.readAsDataURL(file)
+  })
+  return async () => {
+    const selected = files.slice()
+    const limit = 6 * 1024 * 1024
+    if (selected.reduce((sum, file) => sum + file.size, 0) <= limit) {
+      return Promise.all(selected.map(read))
+    }
+    // Stage bounded requests, then save all references in one operation.
+    const endpoint = ['archive', 'reopen'].includes(action) ? 'evidence/review' : 'evidence/report'
+    const refs = []
+    const space = spaceId
+    for (let i = 0; i < selected.length;) {
+      const batch = []
+      let bytes = 0
+      while (i < selected.length && bytes + selected[i].size <= limit) {
+        bytes += selected[i].size
+        batch.push(selected[i++])
+      }
+      status.textContent = '正在上传截图，已完成 ' + refs.length + ' / ' + selected.length
+      const payload = await Promise.all(batch.map(read))
+      if (space !== spaceId) throw Error('当前空间已切换，请重新打开报修')
+      const uploaded = await api(endpoint, payload)
+      if (uploaded.length !== batch.length) throw Error('截图未完整上传，请重试')
+      refs.push(...uploaded)
+    }
+    if (space !== spaceId || selected.length !== files.length || selected.some((file, i) => files[i] !== file)) {
+      throw Error('截图或空间已变更，请重新核对后保存')
+    }
+    status.textContent = '已上传 ' + refs.length + ' 张，正在保存'
+    return refs
+  }
 }
 function stepHeading(step) {
   if (step.kind !== '追加操作') return step.kind
@@ -321,7 +348,7 @@ export async function reports(root) {
       t.steps
         .map(
           (s, i) =>
-            `<article class="ops-step"><h4>${i + 1}. ${e(stepHeading(s))}</h4>${s.kind !== '追加操作' || s.record_title ? '<small>' + e(time(s.performed)) + ' · 操作人 ' + e(s.operator) + '</small>' : ''}<p>${e(s.body)}</p><div class="ops-images">${s.files.map((f) => `<a href="${e(fileLink(t, f))}" target="_blank" rel="noopener"><img src="${e(fileLink(t, f))}" alt="${e(f.name)}"></a>`).join('')}</div></article>`
+            `<article class="ops-step"><h4>${i + 1}. ${e(stepHeading(s))}</h4>${s.kind !== '追加操作' || s.record_title ? '<small>' + e(time(s.performed)) + ' · 操作人 ' + e(s.operator) + '</small>' : ''}<p>${e(s.body)}</p><div class="ops-images">${s.files.map((f) => `<a href="${e(fileLink(t, f))}" target="_blank" rel="noopener"><img loading="lazy" src="${e(fileLink(t, f))}" alt="${e(f.name)}"></a>`).join('')}</div></article>`
         )
         .join('') +
       (moves.length
@@ -415,7 +442,7 @@ export async function reports(root) {
     }
     if (creating) dialogContent.querySelector('[name="node"]').onchange = choices
     choices()
-    images = evidencePicker()
+    images = evidencePicker(action)
   }
   function configs() {
     root.innerHTML =

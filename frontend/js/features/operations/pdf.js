@@ -85,8 +85,7 @@ export async function makeRepairPdf(ticket, status, movements) {
     text(title, left + 10, y - 1, 14, navy, 650)
     y += 24
   }
-  async function pictureRows(log, index) {
-    const result = []
+  async function* pictureRows(log, index) {
     const step = String(index + 1).padStart(2, '0')
     const gap = 10,
       innerWidth = right - left - 16
@@ -112,9 +111,8 @@ export async function makeRepairPdf(ticket, status, movements) {
       )
       const captionHeight = Math.max(...cells.map((cell) => cell.lines.length)) * 13
       const height = captionHeight + Math.max(...cells.map((cell) => cell.height)) + 16
-      result.push({ cells, captionHeight, height })
+      yield { cells, captionHeight, height }
     }
-    return result
   }
   async function rows(headers, widths, values, stepLogs) {
     const lineHeight = 13,
@@ -154,11 +152,11 @@ export async function makeRepairPdf(ticket, status, movements) {
       const cells = cellLines(value),
         total = count(cells)
       const rowHeight = total * lineHeight + 2 * pad
-      const pictures = stepLogs ? await pictureRows(stepLogs[index], index) : []
+      const pictures = stepLogs ? pictureRows(stepLogs[index], index) : null
+      const first = pictures ? (await pictures.next()).value : null
       const freshHeight = bottom - 59 - headHeight
-      const groupHeight = pictures.reduce((height, pair) => height + pair.height, rowHeight)
-      const firstPairHeight = rowHeight + (pictures[0]?.height || 0)
-      const minimum = [groupHeight, firstPairHeight, rowHeight].find((height) => height <= freshHeight) ?? 0
+      const firstPairHeight = rowHeight + (first?.height || 0)
+      const minimum = [firstPairHeight, rowHeight].find((height) => height <= freshHeight) ?? 0
       if (y + minimum > bottom) await continueTable()
       let offset = 0
       while (offset < total) {
@@ -173,7 +171,7 @@ export async function makeRepairPdf(ticket, status, movements) {
         draw(slice, fits * lineHeight + 2 * pad, false, index % 2 === 1)
         offset += fits
       }
-      for (const pair of pictures) {
+      for (let pair = first; pair; pair = (await pictures.next()).value) {
         if (y + pair.height > bottom) await continueTable()
         const top = y
         for (const cell of pair.cells) {

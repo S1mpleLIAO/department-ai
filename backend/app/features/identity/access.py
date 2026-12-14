@@ -11,6 +11,8 @@ from .service import authenticate, COOKIE
 # Existing publication endpoints write live content. Until revision/review is
 # implemented they require explicit direct-publication authority as well.
 ROUTES = [
+ ("POST",r"/api/operations/evidence/report",("operations.report_update",)),
+ ("POST",r"/api/operations/evidence/review",("operations.close_ticket",)),
  ("DELETE",r"/api/operations/tickets/[^/]+",("operations.read","operations.close_ticket","operations.inventory_manage")),
  ("GET",r"/api/operations/(?:nodes|materials|materials/[^/]+/units|movements|tickets(?:/[^/]+(?:/files/[^/]+)?)?)",("operations.read",)),
  ("POST",r"/api/operations/(?:nodes|materials|movements)",("operations.inventory_manage",)),
